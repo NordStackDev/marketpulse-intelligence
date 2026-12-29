@@ -28,3 +28,8 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Application architecture
+- Use TanStack Start file-based routes with a shared root application shell; each section has its own route to support navigation and sharing.
+- Keep the deterministic demo dataset and derived calculations in src/lib/market-data.ts, shared presentation in src/components/market, and calculation tests in src/test; one source keeps cross-page figures coherent.
+- Keep navigation filters and page search, sort, and tab controls in URL state; session-only preferences and read states live in the root context without persistence for the demo.

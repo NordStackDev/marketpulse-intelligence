@@ -1,7 +1,7 @@
 from fastapi import HTTPException
 
-from .analytics import summarize
-from .schemas import HistoryPage, Overview, Product
+from .analytics import competitor_profiles, summarize
+from .schemas import CompetitorReport, HistoryPage, Overview, Product, RentalTerms
 
 TENANT = "organization_id=current_setting('app.org')::uuid"
 
@@ -78,12 +78,7 @@ def overview(db, f):
     data = catalog(db, f)
     if not data.as_of:
         return data
-    records = db.execute(
-        f"""select distinct on (observed_at::date,competitor)
-        observed_at::date as day,competitor,total,status {SCOPE}
-        order by observed_at::date,competitor,observed_at desc""",
-        params(data, f),
-    ).fetchall()
+    records = daily_quotes(db, data, f)
     summary = summarize(records)
     if summary:
         data.as_of = summary["series"][-1].date
@@ -102,3 +97,34 @@ def history(db, f):
         else []
     )
     return HistoryPage(product=data.product, currency=data.currency, items=items)
+
+
+def daily_quotes(db, data, f):
+    return db.execute(
+        f"""select distinct on (observed_at::date,competitor)
+        observed_at::date as day,observed_at,competitor,total,status {SCOPE}
+        order by observed_at::date,competitor,observed_at desc""",
+        params(data, f),
+    ).fetchall()
+
+
+def competitor_report(db, f):
+    data = catalog(db, f)
+    if not data.product:
+        data.brands = [
+            row["name"]
+            for row in db.execute("select name from competitors order by name")
+        ]
+        return CompetitorReport(
+            selection=data, terms=None, profiles=competitor_profiles([], data.brands)
+        )
+    # Keep all brands in the benchmark even on a filtered profile.
+    quotes = daily_quotes(db, data, f.model_copy(update={"competitor": ""}))
+    terms = db.execute(
+        f"select * from rental_products where {TENANT} and id=%s", (int(data.product),)
+    ).fetchone()
+    return CompetitorReport(
+        selection=data,
+        terms=RentalTerms(**terms),
+        profiles=competitor_profiles(quotes, data.brands),
+    )

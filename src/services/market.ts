@@ -3,7 +3,7 @@ import { type Filters } from "@/lib/market-data";
 
 import { api } from "./auth";
 const price = z.number().nullable();
-const overview = z.object({
+export const overview = z.object({
   locations: z.array(z.string()),
   categories: z.array(z.string()),
   brands: z.array(z.string()),
@@ -26,11 +26,7 @@ export async function fetchOverview(
   signal: AbortSignal,
   organization: string,
 ): Promise<Overview> {
-  const params = new URLSearchParams();
-  for (const key of ["location", "category", "competitor", "range", "product"] as const) {
-    const value = filters[key];
-    if (value) params.set(key, value);
-  }
+  const params = marketParams(filters);
   return overview.parse(await api("dashboard/overview?" + params, signal, organization));
 }
 
@@ -45,4 +41,13 @@ const runs = z.array(
 );
 export async function fetchRuns(organization: string, signal: AbortSignal) {
   return runs.parse(await api("data-sources/runs", signal, organization));
+}
+
+export function marketParams(filters: Filters) {
+  const params = new URLSearchParams();
+  for (const key of ["location", "category", "competitor", "range", "product"] as const) {
+    const value = filters[key];
+    if (value) params.set(key, value);
+  }
+  return params;
 }

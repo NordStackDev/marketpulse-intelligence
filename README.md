@@ -85,3 +85,9 @@ Use the repository root, Node 24 and `npm run build`. Vercel sets VERCEL=1, whic
 The browser uses same-origin /api/v1 requests. Nitro generates a private, uncached rewrite to the MPAI Render service in vite.config.ts. Direct local development still uses VITE_API_URL. To check the Vercel output locally, set NITRO_PRESET=vercel for one build and inspect .vercel/output/config.json.
 
 After deployment check /api/v1/health and confirm /api/v1/organizations returns 401 without a session. On a phone, sign in, open the mobile menu and reload a nested route. Remove the development notice and noindex tag when the application is ready for public discovery.
+
+## Manual competitor offers
+
+In Competitors, an admin can choose Add offer, enter a full rental price or availability, review the details and save. Enter times in the browser's local zone. The comparison and history use UTC. Reuse the selected terms for another provider or clear the checkbox for a different product. Select a competitor to see its chart and latest 100 observations. The peer mean excludes the selected competitor. See [calculation rules](docs/data-strategy.md).
+
+Use CHECK_MANUAL=true with scripts/smoke.cjs only on an empty isolated standalone workspace. This writes two test offers.

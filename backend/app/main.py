@@ -22,17 +22,20 @@ from .ingestion import (
     references,
     write_batch,
 )
-from .repository import history, overview
+from .repository import competitor_report, history, overview
 from .schemas import (
     CollectionRun,
+    CompetitorReport,
     CsvOptions,
     CsvPreview,
     CsvResult,
     Filters,
     History,
     HistoryPage,
+    Observation,
     Organization,
     Overview,
+    SavedOffer,
 )
 
 app = FastAPI(title="MarketPulse AI", version="1.0")
@@ -184,7 +187,7 @@ async def csv_content(request: Request) -> str:
 
 
 @contextmanager
-def import_session(user: UUID, org: UUID, *, write: bool = False):
+def import_session(user: UUID, org: UUID, *, write: bool = False, source: str = "csv"):
     with session(user, write=write) as db:
         db.execute("select set_config('app.org',%s,true)", (str(org),))
         if not db.execute(
@@ -196,10 +199,11 @@ def import_session(user: UUID, org: UUID, *, write: bool = False):
                 403, "Only organization administrators can import prices."
             )
         if not db.execute(
-            "select 1 from data_sources where organization_id=%s and name='csv'", (org,)
+            "select 1 from data_sources where organization_id=%s and name=%s",
+            (org, source),
         ).fetchone():
             raise HTTPException(
-                409, "The CSV source is not configured for this organization."
+                409, f"The {source} source is not configured for this organization."
             )
         yield db
 
@@ -254,17 +258,7 @@ def commit_csv(
                 raise HTTPException(
                     409, "File or history changed. Preview the file again."
                 )
-            run = db.execute(
-                """insert into collection_runs(organization_id,source,status,initiated_by)
-                values (%s,'csv','running',auth.uid()) returning id""",
-                (org,),
-            ).fetchone()["id"]
-            count = write_batch(db, org, run, batch)
-            db.execute(
-                """update collection_runs set status='completed',inserted=%s,finished_at=clock_timestamp()
-                where organization_id=%s and id=%s""",
-                (count, org, run),
-            )
+            count, _ = store_run(db, org, batch, "csv")
             return CsvResult(inserted=count, duplicates=batch.preview.duplicates)
     except (
         psycopg.IntegrityError,
@@ -274,4 +268,67 @@ def commit_csv(
     ) as exc:
         raise HTTPException(
             409, "Import cancelled. Reload the preview to check for changes."
+        ) from exc
+
+
+def store_run(db, org, batch, source):
+    run = db.execute(
+        """insert into collection_runs(organization_id,source,status,initiated_by)
+        values (%s,%s,'running',auth.uid()) returning id""",
+        (org, source),
+    ).fetchone()["id"]
+    count = write_batch(db, org, run, batch)
+    db.execute(
+        """update collection_runs set status='completed',inserted=%s,finished_at=clock_timestamp()
+        where organization_id=%s and id=%s""",
+        (count, org, run),
+    )
+    return count, run
+
+
+@app.get("/api/v1/competitors")
+def competitors(
+    filters: Annotated[Filters, Query()],
+    db: Annotated[psycopg.Connection, Depends(tenant)],
+) -> CompetitorReport:
+    return competitor_report(db, filters)
+
+
+@app.get("/api/v1/prices/options")
+def offer_options(user: User, org: Org) -> CsvOptions:
+    with import_session(user, org, source="manual") as db:
+        return CsvOptions(**references(db))
+
+
+@app.post("/api/v1/prices", status_code=201)
+def record_offer(user: User, org: Org, offer: Observation) -> SavedOffer:
+    try:
+        with import_session(user, org, write=True, source="manual") as db:
+            batch = inspect_batch(db, org, [(1, offer)])
+            if batch.preview.duplicates:
+                raise HTTPException(409, "This observation is already saved.")
+            if batch.preview.invalid:
+                issue = batch.preview.issues[0].message
+                raise HTTPException(
+                    409 if issue.startswith("Conflicting") else 422, issue
+                )
+            _, run = store_run(db, org, batch, "manual")
+            saved = db.execute(
+                "select product_id from price_observations where organization_id=%s and run_id=%s",
+                (org, run),
+            ).fetchone()
+            return SavedOffer(
+                product=str(saved["product_id"]),
+                location=offer.location,
+                category=offer.category,
+                competitor=offer.competitor,
+            )
+    except (
+        psycopg.IntegrityError,
+        psycopg.errors.SerializationFailure,
+        psycopg.errors.DeadlockDetected,
+        ValueError,
+    ) as exc:
+        raise HTTPException(
+            409, "Price history changed. Check the latest observations before retrying."
         ) from exc

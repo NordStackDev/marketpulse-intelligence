@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { api } from "./auth";
 
-const options = z.object({
+export const options = z.object({
   columns: z.array(z.string()),
   locations: z.array(z.string()),
   categories: z.array(z.string()),

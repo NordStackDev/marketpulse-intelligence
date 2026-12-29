@@ -245,3 +245,48 @@ def test_invalid_and_forbidden_imports(database):
                 "insert into collection_runs(organization_id,source,status,initiated_by) values(%s,'csv','running',auth.uid())",
                 (ORG,),
             )
+
+
+def test_manual_competitor_workflow(database):
+    api = TestClient(app)
+    headers = {"X-Organization-ID": str(ORG)}
+    assert len(api.get("/api/v1/competitors").json()["profiles"]) == 5
+    assert api.get("/api/v1/prices/options", headers=headers).status_code == 200
+    offer = next(CsvProvider(CSV).observations()).model_dump(mode="json")
+
+    def save(**fields):
+        return api.post("/api/v1/prices", json=offer | fields, headers=headers)
+
+    first = save()
+    assert first.status_code == 201
+    assert save().status_code == 409
+    assert save(total=222).status_code == 409
+    assert save(competitor="invalid").status_code == 422
+    assert save(total=-1).status_code == 422
+    assert save(competitor="Avis", total=1000).status_code == 201
+    assert save(competitor="Sixt", total=None, status="unavailable").status_code == 201
+    assert save(observed_at="2026-12-24T09:00:00Z", total=1150).status_code == 201
+    assert save(observed_at="2026-12-24T11:00:00Z", total=1210).status_code == 201
+    assert save(insurance="Other").json()["product"] != first.json()["product"]
+    data = api.get("/api/v1/competitors", params=first.json()).json()
+    assert data["terms"]["insurance"] == "Standard"
+    profile = next(p for p in data["profiles"] if p["name"] == "Hertz")
+    assert len(profile["days"]) == 2 and profile["change_pct"] == 10
+    assert profile["days"][0]["gap"] == 100 and profile["days"][0]["peers"] == 1
+    assert profile["days"][1]["peer_mean"] is None
+    assert profile["mean"] == 1155
+    runs = api.get("/api/v1/data-sources/runs").json()
+    assert len(runs) == 6 and all(run["source"] == "manual" for run in runs)
+    with psycopg.connect(database) as db:
+        db.execute(
+            "update organization_members set member_role='viewer' where user_id=%s",
+            (USER,),
+        )
+    assert save(competitor="Budget").status_code == 403
+    assert api.get("/api/v1/competitors").status_code == 200
+    assert (
+        api.get(
+            "/api/v1/competitors", headers={"X-Organization-ID": str(uuid4())}
+        ).status_code
+        == 403
+    )

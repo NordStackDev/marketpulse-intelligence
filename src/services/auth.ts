@@ -11,7 +11,7 @@ export async function api(
   path: string,
   signal: AbortSignal,
   organization?: string,
-  csv?: File,
+  payload?: File | Record<string, unknown>,
 ): Promise<unknown> {
   const headers = new Headers();
   if (!standalone) {
@@ -20,13 +20,25 @@ export async function api(
     headers.set("Authorization", "Bearer " + session.access_token);
   }
   if (organization) headers.set("X-Organization-ID", organization);
-  if (csv) headers.set("Content-Type", "text/csv");
+  const csv = payload && payload instanceof File;
+  if (payload) headers.set("Content-Type", csv ? "text/csv" : "application/json");
   const response = await fetch(
     (import.meta.env["VITE_API_URL"] ?? "http://127.0.0.1:8000") + "/api/v1/" + path,
-    { headers, signal, ...(csv ? { method: "POST", body: csv } : {}) },
+    {
+      headers,
+      signal,
+      ...(payload ? { method: "POST", body: csv ? payload : JSON.stringify(payload) } : {}),
+    },
   );
   if (!response.ok) {
     const body = await response.json().catch(() => null);
+    if (response.status === 422 && Array.isArray(body?.detail)) {
+      const issue = body.detail[0];
+      const field = issue?.loc?.slice(1).join(" ");
+      throw new Error(
+        [field, issue?.msg].filter(Boolean).join(" · ") || "Check the observation fields.",
+      );
+    }
     if (response.status < 500 && typeof body?.detail === "string") throw new Error(body.detail);
     throw new Error("Market API returned " + response.status);
   }

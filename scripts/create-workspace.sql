@@ -10,5 +10,5 @@ with workspace as (
  returning organization_id
 )
 insert into public.data_sources(organization_id,name)
-select organization_id,'csv' from membership
+select organization_id,source from membership cross join (values ('csv'), ('manual')) sources(source)
 returning organization_id;

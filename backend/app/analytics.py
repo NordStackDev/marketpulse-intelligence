@@ -1,7 +1,7 @@
 from decimal import Decimal
 from statistics import mean, median, pstdev
 
-from .schemas import Point, Quote
+from .schemas import CompetitorDay, CompetitorProfile, Point, Quote
 
 
 def change(current, previous):
@@ -72,3 +72,54 @@ def summarize(records):
         change_pct=change(avg, averages[-2]) if len(averages) > 1 else None,
         moving_average=moving_average(averages),
     )
+
+
+def competitor_profiles(records, names):
+    """Compare each daily close with other available closes on the same UTC day."""
+    by_day = {}
+    for record in records:
+        by_day.setdefault(record["day"], {})[record["competitor"]] = record
+    profiles = []
+    for name in names:
+        days = []
+        prices = []
+        for day, quotes in sorted(by_day.items()):
+            if name not in quotes:
+                continue
+            current = quotes[name]
+            price = current["total"]
+            peers = [
+                q["total"]
+                for other, q in quotes.items()
+                if other != name and q["status"] == "available"
+            ]
+            benchmark = mean(peers) if peers else None
+            if price is not None:
+                prices.append(price)
+            days.append(
+                CompetitorDay(
+                    day=day.isoformat(),
+                    observed_at=current["observed_at"],
+                    status=current["status"],
+                    price=price,
+                    peer_mean=benchmark,
+                    peers=len(peers),
+                    gap=price - benchmark
+                    if price is not None and benchmark is not None
+                    else None,
+                )
+            )
+        stats = statistics(prices)
+        profiles.append(
+            CompetitorProfile(
+                name=name,
+                days=days,
+                minimum=stats["minimum"],
+                maximum=stats["maximum"],
+                mean=stats["mean"],
+                change_pct=change(prices[-1], prices[-2])
+                if len(prices) > 1 and days[-1].price is not None
+                else None,
+            )
+        )
+    return profiles

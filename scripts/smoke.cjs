@@ -8,7 +8,7 @@ async function run() {
     page.setDefaultTimeout(9000);
     page.on("pageerror", (error) => console.error(error.message));
     const base = process.env.SMOKE_URL || "http://localhost:8080";
-    if (process.env.CHECK_CSV) {
+    if (process.env.CHECK_CSV || process.env.CHECK_MANUAL) {
       await page.route("**/*", (route) => {
         const request = route.request();
         const local = ["localhost", "127.0.0.1"].includes(new URL(request.url()).hostname);
@@ -23,6 +23,55 @@ async function run() {
       if (process.env.CHECK_LOGIN) {
         await page.getByLabel("Password").waitFor();
         console.log("Login visible");
+        return;
+      }
+      if (process.env.CHECK_MANUAL) {
+        await page.goto(base + "/competitors");
+        await page.setViewportSize({ width: 375, height: 812 });
+        const click = async (name) => page.getByRole("button", { name, exact: true }).click();
+        const fill = async (name, value) => page.locator('input[name="' + name + '"]').fill(value);
+        const choose = async (name, value) =>
+          page.locator('select[name="' + name + '"]').selectOption(value);
+        await click("Add offer");
+        await choose("competitor", "Hertz");
+        await fill("observed_at", "2026-12-23T09:00");
+        await fill("total", "1200");
+        await choose("location", "Billund Airport");
+        await choose("return_location", "Billund Airport");
+        await fill("pickup", "2027-01-03T10:00");
+        await fill("dropoff", "2027-01-06T10:00");
+        await choose("category", "Economy");
+        await fill("insurance", "Standard");
+        await fill("mileage", "Unlimited");
+        await fill("cancellation", "Flexible");
+        await choose("taxes_included", "Yes");
+        await choose("fees_included", "Yes");
+        await click("Review offer");
+        await click("Edit");
+        await click("Review offer");
+        await click("Save offer");
+        await page.getByText("Observation history").waitFor();
+        await click("Add offer");
+        await choose("competitor", "Avis");
+        await fill("observed_at", "2026-12-23T09:15");
+        await fill("total", "1000");
+        await click("Review offer");
+        await click("Save offer");
+        await page.waitForURL(/competitor=Avis/);
+        await page.locator(".kpi-value").filter({ hasText: "-200" }).waitFor();
+        await page.reload();
+        await page.locator(".kpi-value").filter({ hasText: "-200" }).waitFor();
+        assert.equal(
+          await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+          true,
+        );
+        await click("All competitors");
+        await click("Hertz");
+        await page.locator(".kpi-value").filter({ hasText: "+200" }).waitFor();
+        await page.goto(base + "/data-sources");
+        await page.locator("tbody tr").first().waitFor();
+        assert.equal(await page.getByText("manual", { exact: true }).count(), 2);
+        console.log("Manual price entry, shared terms, peer gaps, URL state and audit passed");
         return;
       }
       if (process.env.CHECK_CSV) {
@@ -94,7 +143,7 @@ async function run() {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.reload();
       await page.locator("tbody tr").first().waitFor();
-      assert.equal(await page.locator("tbody tr").count(), 1);
+      assert.equal(await page.locator("tbody tr").count(), 7);
       assert.match(await page.locator("tbody").innerText(), /1,200/);
       assert.equal(
         await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),

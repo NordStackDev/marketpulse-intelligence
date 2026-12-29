@@ -111,6 +111,8 @@ function FileReview({ file, reset }: { file: File; reset: () => void }) {
     retry: false,
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ["runs", id] });
+      void client.invalidateQueries({ queryKey: ["competitors", id] });
+      void client.invalidateQueries({ queryKey: ["history", id] });
       void client.invalidateQueries({ queryKey: ["overview", id] });
     },
   });

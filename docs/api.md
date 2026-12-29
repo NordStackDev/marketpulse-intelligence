@@ -14,7 +14,7 @@ Price queries accept location, category, product, competitor and range (1–90 d
 
 Errors use detail. Missing organization gives 400, invalid authentication 401, denied membership 403, invalid filters 422 and unavailable dependencies 503.
 
-Planned contracts cover market trends and volatility, competitor details, comparison, forecast accuracy, alerts, scenario simulation and analyst chat.
+Planned contracts cover market trends and volatility, forecast accuracy, alerts, scenario simulation and analyst chat.
 
 ## CSV import
 
@@ -25,3 +25,9 @@ All three endpoints require an authenticated admin, an explicit X-Organization-I
 - POST /api/v1/data-sources/csv/commit?expected=N resends the file with the previously reviewed new-row count. The server independently validates all rows, compares the count and stores the run and its new prices atomically. It returns inserted and duplicates. Only successful browser commits create runs. A stale count, conflicting row or concurrent write returns 409. Recheck the file before retrying.
 
 Oversize bodies return 413. Unsupported media types return 415. Structural CSV errors return 422. Individual issues appear in the preview. Users cannot correct existing quotes by uploading changed prices.
+
+## Competitors and manual entry
+
+GET /api/v1/competitors accepts the dashboard filters and returns selection, exact rental terms and daily profiles. A selected competitor never removes the other providers from its benchmark. GET /api/v1/prices/history provides the intraday records.
+
+GET /api/v1/prices/options returns permitted reference names and rental constraints. POST /api/v1/prices accepts a JSON Observation with the same fields as a CSV record, including timezone-aware timestamps and a nullable decimal total. Both operations require an admin, explicit X-Organization-ID and manual source. A successful write returns 201 with the product and selection filters. Invalid terms return 422 and duplicate or conflicting observations return 409.

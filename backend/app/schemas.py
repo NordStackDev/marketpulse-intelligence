@@ -162,3 +162,49 @@ class CsvOptions(BaseModel):
     pickup_horizon: int
     max_rows: int
     max_bytes: int
+
+
+class CompetitorDay(BaseModel):
+    day: str
+    observed_at: datetime
+    price: float | None
+    status: str
+    peer_mean: float | None
+    peers: int
+    gap: float | None
+
+
+class CompetitorProfile(BaseModel):
+    name: str
+    days: list[CompetitorDay]
+    minimum: float | None
+    maximum: float | None
+    mean: float | None
+    change_pct: float | None
+
+
+class RentalTerms(BaseModel):
+    location: str
+    return_location: str
+    category: str
+    pickup: datetime
+    dropoff: datetime
+    taxes_included: bool
+    fees_included: bool
+    insurance: str
+    mileage: str
+    cancellation: str
+    currency: str
+
+
+class CompetitorReport(BaseModel):
+    selection: Overview
+    terms: RentalTerms | None
+    profiles: list[CompetitorProfile]
+
+
+class SavedOffer(BaseModel):
+    product: str
+    location: str
+    category: str
+    competitor: str

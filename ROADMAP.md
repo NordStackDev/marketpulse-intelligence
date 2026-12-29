@@ -8,6 +8,8 @@
 - [x] Analytics tests, persistence baseline, CI configuration and browser smoke script
 - [x] Local admin CSV upload, template, validation, duplicate detection and atomic import
 
+- [x] Competitor profiles, daily peer comparisons, intraday history and manual offer entry
+
 ## Active milestone
 
 - [ ] Connect a development Supabase database and verify two real users across isolated workspaces

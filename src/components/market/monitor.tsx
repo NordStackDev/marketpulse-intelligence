@@ -112,9 +112,32 @@ function Metrics({ data }: { data: Overview }) {
     </div>
   );
 }
-export function Monitor({ title }: { title: string }) {
+export function ProductFilters({ data }: { data: Overview }) {
+  const { update } = useMarket();
+  return (
+    <>
+      <GlobalFilters data={data} />
+      <label className="mb-5 block text-xs">
+        Rental product
+        <select
+          className="mt-2 block w-full rounded-md border bg-card p-3"
+          value={data.product}
+          onChange={(e) => update({ product: e.target.value, competitor: "" })}
+        >
+          {data.products.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.label}
+            </option>
+          ))}
+        </select>
+      </label>
+    </>
+  );
+}
+
+export function Monitor() {
   const account = useAccount();
-  const { filters, update } = useMarket();
+  const { filters } = useMarket();
   const { data, isError, refetch } = useQuery({
     queryKey: ["overview", account.id, filters],
     queryFn: ({ signal }) => fetchOverview(filters, signal, account.id),
@@ -123,7 +146,7 @@ export function Monitor({ title }: { title: string }) {
   return (
     <>
       <PageHeading
-        title={title}
+        title="Overview"
         description="Imported rental totals for matching dates and terms. Dates in UTC."
       />
       {isError ? (
@@ -151,39 +174,14 @@ export function Monitor({ title }: { title: string }) {
         </div>
       ) : (
         <>
-          <>
-            <GlobalFilters data={data} />
-            <label className="mb-5 block text-xs">
-              Rental product
-              <select
-                className="mt-2 block w-full rounded-md border bg-card p-3"
-                value={data.product}
-                onChange={(e) => update({ product: e.target.value, competitor: "" })}
-              >
-                {data.products.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </>
+          <ProductFilters data={data} />
           {!data.series.length ? (
             <p role="status">No matching observations.</p>
           ) : (
             <>
               <Metrics data={data} />
-              {title === "Overview" ? (
-                <>
-                  <PriceChart data={data} />
-                  <PriceTable data={data} />
-                </>
-              ) : (
-                <>
-                  <PriceTable data={data} />
-                  <PriceChart data={data} />
-                </>
-              )}
+              <PriceChart data={data} />
+              <PriceTable data={data} />
             </>
           )}
         </>

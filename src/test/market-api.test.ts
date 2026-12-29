@@ -9,6 +9,32 @@ afterEach(() => {
   vi.resetModules();
 });
 
+it("previews the selected CSV and sends it again only on confirmation", async () => {
+  vi.stubEnv("VITE_SUPABASE_URL", "https://example.supabase.co");
+  vi.stubEnv("VITE_SUPABASE_PUBLISHABLE_KEY", "test");
+  getSession.mockResolvedValue({ data: { session: { access_token: "test-token" } } });
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce(
+      Response.json({ rows: 2, new: 1, duplicates: 1, invalid: 0, issues: [], sample: [] }),
+    )
+    .mockResolvedValueOnce(Response.json({ inserted: 1, duplicates: 1 }));
+  vi.stubGlobal("fetch", request);
+  const { previewCsv, commitCsv } = await import("@/services/imports");
+  const file = new File(["header"], "prices.csv");
+  const preview = await previewCsv("workspace", file, new AbortController().signal);
+  expect(request).toHaveBeenCalledTimes(1);
+  const [url, options] = request.mock.calls[0]!;
+  expect(url).toMatch(/csv\/preview$/);
+  expect(options.method).toBe("POST");
+  expect(options.headers.get("Content-Type")).toBe("text/csv");
+  expect(options.headers.get("X-Organization-ID")).toBe("workspace");
+  expect(options.body).toBe(file);
+  expect(await commitCsv("workspace", file, preview.new)).toEqual({ inserted: 1, duplicates: 1 });
+  expect(request.mock.calls[1]![0]).toMatch(/csv\/commit\?expected=1$/);
+  expect(request.mock.calls[1]![1].body).toBe(file);
+});
+
 it("preserves numeric route filters and ignores invalid windows", () => {
   expect(filterSearch({ range: 14, product: 17, competitor: "Avis", unknown: 1 })).toEqual({
     range: "14",

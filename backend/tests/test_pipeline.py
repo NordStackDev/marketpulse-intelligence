@@ -151,3 +151,97 @@ def test_token_to_membership(database, monkeypatch):
     assert client.get(
         "/api/v1/organizations", headers={"Authorization": "Bearer test"}
     ).json()[0]["id"] == str(ORG)
+
+
+def test_admin_workflow(database):
+    client = TestClient(app)
+    path = "/api/v1/data-sources/csv"
+    headers = {"X-Organization-ID": str(ORG), "Content-Type": "text/csv"}
+
+    def send(text, action="preview"):
+        return client.post(path + "/" + action, headers=headers, content=text)
+
+    raw = CSV.read_bytes()
+    assert client.get(path, headers=headers).json()[
+        "columns"
+    ] == CSV.read_text().splitlines()[0].split(",")
+    assert send(raw).json()["new"] == 210
+    assert client.get("/api/v1/data-sources/runs").json() == []
+    assert client.get("/api/v1/dashboard/overview").json()["rows"] == []
+    assert send(raw, "commit?expected=1").status_code == 409
+    assert send(raw, "commit?expected=210").json() == {"inserted": 210, "duplicates": 0}
+    assert send(raw, "commit?expected=210").status_code == 409
+    assert send(raw).json()["duplicates"] == 210
+    assert client.get("/api/v1/dashboard/overview").json()["mean"] == 1461
+    assert len(client.get("/api/v1/data-sources/runs").json()) == 1
+    assert send(raw.replace(b",1100,", b",1234,", 1)).json()["invalid"] == 1
+    with psycopg.connect(database) as db:
+        assert (
+            db.execute("select initiated_by from collection_runs").fetchone()[0] == USER
+        )
+
+
+def test_invalid_and_forbidden_imports(database):
+    client = TestClient(app)
+    path = "/api/v1/data-sources/csv/"
+    headers = {"X-Organization-ID": str(ORG), "Content-Type": "text/csv"}
+    header, row = CSV.read_text().splitlines()[:2]
+    content = "\n".join(
+        [
+            header,
+            row,
+            row,
+            row.replace("1100", "1111"),
+            row.replace("Hertz", "Invalid"),
+            row.replace("1100", "-1"),
+        ]
+    )
+    result = client.post(path + "preview", headers=headers, content=content).json()
+    assert (result["new"], result["duplicates"], result["invalid"]) == (1, 1, 3)
+    assert [issue["line"] for issue in result["issues"]] == [4, 5, 6]
+    assert (
+        client.post(
+            path + "commit?expected=1", headers=headers, content=content
+        ).status_code
+        == 409
+    )
+    assert client.get("/api/v1/data-sources/runs").json() == []
+    for data, code in [
+        (b"", 422),
+        (b"\xff", 422),
+        (b"x" * 1048577, 413),
+        ((header + "\n" + (row + "\n") * 2001).encode(), 422),
+    ]:
+        assert (
+            client.post(path + "preview", headers=headers, content=data).status_code
+            == code
+        )
+    assert (
+        client.post(
+            path + "preview",
+            headers={"Content-Type": "text/csv", "X-Organization-ID": str(uuid4())},
+            content=content,
+        ).status_code
+        == 403
+    )
+    with psycopg.connect(database) as db:
+        db.execute(
+            "update organization_members set member_role='viewer' where user_id=%s",
+            (USER,),
+        )
+    for action in ["preview", "commit?expected=1"]:
+        assert (
+            client.post(path + action, headers=headers, content=content).status_code
+            == 403
+        )
+    with psycopg.connect(database) as db:
+        db.execute("set local role authenticated")
+        db.execute(
+            "select set_config('request.jwt.claim.sub',%s,true), set_config('app.org',%s,true)",
+            (str(USER), str(ORG)),
+        )
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), db.transaction():
+            db.execute(
+                "insert into collection_runs(organization_id,source,status,initiated_by) values(%s,'csv','running',auth.uid())",
+                (ORG,),
+            )

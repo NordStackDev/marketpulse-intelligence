@@ -1,4 +1,5 @@
 import { Account } from "./context";
+import { DevelopmentNotice } from "./development-notice";
 import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -7,7 +8,13 @@ import { api, auth, standalone } from "@/services/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-const organizations = z.array(z.object({ id: z.string(), name: z.string() }));
+const organizations = z.array(
+  z.object({
+    id: z.string(),
+    name: z.string(),
+    role: z.enum(["admin", "viewer"]).default("viewer"),
+  }),
+);
 function Login() {
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -123,6 +130,7 @@ export function AccountGate({ children }: { children: ReactNode }) {
         <h1>
           MarketPulse <span className="text-primary">AI</span>
         </h1>
+        <DevelopmentNotice />
         {user === undefined ? (
           <p>Loading workspace…</p>
         ) : !user ? (

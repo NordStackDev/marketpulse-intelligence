@@ -11,6 +11,7 @@ services:
       - ./supabase/migrations/20261229000100_foundation.sql:/docker-entrypoint-initdb.d/02-schema.sql:ro
       - ./supabase/seed.sql:/docker-entrypoint-initdb.d/03-seed.sql:ro
       - ./scripts/local-workspace.sql:/docker-entrypoint-initdb.d/04-workspace.sql:ro
+      - ./supabase/migrations/20261229000200_csv_import.sql:/docker-entrypoint-initdb.d/05-import.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
       interval: 3s

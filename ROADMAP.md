@@ -6,12 +6,14 @@
 - [x] Supabase sign-in integration, organization selection and PostgreSQL RLS
 - [x] CSV ingestion, immutable history, market comparisons and collection history
 - [x] Analytics tests, persistence baseline, CI configuration and browser smoke script
+- [x] Local admin CSV upload, template, validation, duplicate detection and atomic import
 
 ## Active milestone
 
 - [ ] Connect a development Supabase database and verify two real users across isolated workspaces
 - [ ] Import a licensed CSV and review rental terms and totals with a rental operator
-- [ ] Add admin-only upload, validation preview and actionable import failure details
+- [x] Verify the CSV migration in MPAI Supabase
+- [ ] Verify a signed-in CSV import from localhost against the hosted API with authorized data
 
 ## Planned
 
@@ -23,5 +25,9 @@
 
 ## Hosting
 
+- [x] Prepare Vercel frontend output and show development notices on sign-in and workspace pages
+- [x] Publish personal test frontend on Vercel and verify the Render proxy and unauthenticated access controls
+- [ ] Verify the hosted login and organization data on a physical phone
+
 - [x] Prepare Render Free Blueprint
-- [ ] Connect Render to GitHub and verify the hosted API with Supabase
+- [x] Connect Render to GitHub and verify the hosted API with Supabase

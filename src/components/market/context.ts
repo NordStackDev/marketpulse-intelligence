@@ -1,6 +1,11 @@
 import { createContext, useContext, type ReactNode } from "react";
 import type { Filters } from "@/lib/market-data";
-export const Account = createContext({ id: "", name: "", controls: null as ReactNode });
+export const Account = createContext({
+  id: "",
+  name: "",
+  role: "viewer",
+  controls: null as ReactNode,
+});
 export const useAccount = () => useContext(Account);
 
 type Preferences = {

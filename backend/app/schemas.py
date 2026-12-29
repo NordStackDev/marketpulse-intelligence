@@ -32,6 +32,8 @@ class Observation(BaseModel):
     def validate_offer(self):
         for key in ("observed_at", "pickup", "dropoff"):
             setattr(self, key, getattr(self, key).astimezone(UTC))
+        if any(isinstance(v, str) and chr(0) in v for v in vars(self).values()):
+            raise ValueError("Text cannot contain null bytes")
         if (self.status == "available") != (self.total is not None):
             raise ValueError("Only available offers must have a price")
         self.currency = self.currency.upper()
@@ -117,6 +119,7 @@ class HistoryPage(BaseModel):
 
 
 class Organization(BaseModel):
+    role: Literal["viewer", "admin"]
     id: UUID
     name: str
 
@@ -128,3 +131,34 @@ class CollectionRun(BaseModel):
     started_at: datetime
     finished_at: datetime | None
     inserted: int | None
+
+
+class CsvIssue(BaseModel):
+    line: int
+    message: str
+
+
+class CsvPreview(BaseModel):
+    rows: int
+    new: int
+    duplicates: int
+    invalid: int
+    issues: list[CsvIssue]
+    sample: list[Observation]
+
+
+class CsvResult(BaseModel):
+    inserted: int
+    duplicates: int
+
+
+class CsvOptions(BaseModel):
+    columns: list[str]
+    competitors: list[str]
+    categories: list[str]
+    locations: list[str]
+    currency: str
+    rental_days: int
+    pickup_horizon: int
+    max_rows: int
+    max_bytes: int

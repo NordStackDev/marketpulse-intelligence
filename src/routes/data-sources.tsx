@@ -4,6 +4,7 @@ import { useAccount } from "@/components/market/context";
 import { PageHeading } from "@/components/market/shell";
 import { filterSearch, pageHead } from "@/lib/market-data";
 import { fetchRuns } from "@/services/market";
+import { CsvImport } from "@/components/market/csv-import";
 
 export const Route = createFileRoute("/data-sources")({
   validateSearch: filterSearch,
@@ -16,7 +17,7 @@ const timestamp = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC",
 });
 function Sources() {
-  const { id } = useAccount();
+  const { id, role } = useAccount();
   const { data, isError, refetch, isFetching } = useQuery({
     queryKey: ["runs", id],
     queryFn: ({ signal }) => fetchRuns(id, signal),
@@ -26,12 +27,19 @@ function Sources() {
     <>
       <PageHeading
         title="Data Sources"
-        description="Latest 25 collection runs for this organization."
+        description="Collect rental prices and review the latest 25 imports."
       >
         <button className="text-link" disabled={isFetching} onClick={() => refetch()}>
           Refresh
         </button>
       </PageHeading>
+      {role === "admin" ? (
+        <CsvImport />
+      ) : (
+        <p className="mb-5 text-sm text-muted-foreground">
+          Only organization administrators can import prices.
+        </p>
+      )}
       <section className="panel">
         <div className="panel-header">
           <h2>Import history</h2>
@@ -45,7 +53,7 @@ function Sources() {
             Loading imports…
           </p>
         ) : !data.length ? (
-          <p className="panel-body">No imports yet. Run the CSV importer to collect prices.</p>
+          <p className="panel-body">No imports yet.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="data-table">

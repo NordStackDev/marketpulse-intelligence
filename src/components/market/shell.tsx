@@ -1,5 +1,6 @@
 import { useAccount, Context, defaults, useMarket } from "./context";
 import { type Overview } from "@/services/market";
+import { DevelopmentNotice } from "./development-notice";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useRouterState, useNavigate } from "@tanstack/react-router";
 import {
@@ -218,6 +219,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           </header>
           <main className="content">
+            <div className="mb-5">
+              <DevelopmentNotice />
+            </div>
             {children}
             <footer className="footer">
               <span>MarketPulse AI · Intelligence that moves you forward.</span>

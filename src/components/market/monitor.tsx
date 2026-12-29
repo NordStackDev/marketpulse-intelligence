@@ -1,5 +1,6 @@
 import { useAccount, useMarket } from "./context";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import {
   CartesianGrid,
   Line,
@@ -138,7 +139,16 @@ export function Monitor({ title }: { title: string }) {
       ) : !data ? (
         <p role="status">Loading prices…</p>
       ) : !data.locations.length ? (
-        <p role="status">No observations yet. Import a price CSV to get started.</p>
+        <div className="panel p-6 space-y-3">
+          <h2>No price observations yet</h2>
+          <p className="text-sm text-muted-foreground">
+            Import your first rental offers to compare competitor prices and follow changes over
+            time.
+          </p>
+          <Link className="text-link" to="/data-sources">
+            {account.role === "admin" ? "Import prices from CSV" : "View data sources"}
+          </Link>
+        </div>
       ) : (
         <>
           <>

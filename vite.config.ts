@@ -5,8 +5,15 @@ import { nitro } from "nitro/vite";
 import { defineConfig } from "vite";
 import tsConfigPaths from "vite-tsconfig-paths";
 
+const vercel = process.env["VERCEL"] === "1" || process.env["NITRO_PRESET"] === "vercel";
+
 export default defineConfig(({ command, isPreview }) => ({
-  server: { port: 8080 },
+  // Keep the browser on the app origin so Render can keep its local CORS policy.
+  define: vercel ? { "import.meta.env.VITE_API_URL": '""' } : {},
+  server: {
+    port: 8080,
+    watch: { ignored: ["**/.output/**", "**/.vercel/**", "**/.venv/**", "**/.wrangler/**"] },
+  },
   css: { transformer: "lightningcss" },
   resolve: {
     dedupe: [
@@ -29,8 +36,22 @@ export default defineConfig(({ command, isPreview }) => ({
         client: { files: ["**/server/**"], specifiers: ["server-only"] },
       },
     }),
-    // Not needed in dev. Targets Cloudflare Workers unless NITRO_PRESET or the host says otherwise.
-    (command === "build" || isPreview) && nitro({ defaultPreset: "cloudflare-module" }),
+    (command === "build" || isPreview) &&
+      nitro(
+        vercel
+          ? {
+              preset: "vercel",
+              // Bundle tslib so prebuilt Windows deployments don't depend on a directory junction.
+              noExternals: ["tslib"],
+              routeRules: {
+                "/api/v1/**": {
+                  proxy: "https://marketpulse-api-6e9k.onrender.com/api/v1/**",
+                  headers: { "Cache-Control": "private, no-store" },
+                },
+              },
+            }
+          : { defaultPreset: "cloudflare-module" },
+      ),
     viteReact(),
   ],
 }));

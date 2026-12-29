@@ -19,9 +19,24 @@ On Unix activate with `source .venv/bin/activate`. Keep existing values when add
 ## Connect a development Supabase project
 
 1. Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY. Put the PostgreSQL connection URI from the same project in DATABASE_URL. Use the direct connection or session pooler with TLS and URL-encode password characters. Keep credentials server-side. Leave LOCAL_USER_ID blank and VITE_LOCAL_AUTH false.
-2. On a fresh project run [the migration](supabase/migrations/20261229000100_foundation.sql) once and [reference data](supabase/seed.sql) in the SQL Editor. Review existing tables for name conflicts first. Supabase already provides auth.users and auth.uid(). Never run scripts/local-*.sql against Supabase.
+2. On a fresh project apply all [migrations](supabase/migrations/) in filename order and [reference data](supabase/seed.sql) in the SQL Editor. Review existing tables for name conflicts first. Supabase already provides auth.users and auth.uid(). Never run scripts/local-*.sql against Supabase.
 3. Create or choose a confirmed email/password user in Supabase Auth. Substitute the user UUID and company name in [create-workspace.sql](scripts/create-workspace.sql) and execute it once. Copy the returned UUID into ORGANIZATION_ID for CLI imports. The UI lists authorized organizations after login.
 4. Start both processes below. An empty workspace is expected until the first import.
+
+## Try browser imports in an isolated workspace
+
+With the dependencies installed, run `python scripts/local_preview.py` from the activated environment. PostgreSQL 17 tools must be on PATH or set PG_BIN to their bin directory. On this Windows development machine the temporary tools are available via the following PowerShell command while the temporary directory exists.
+
+```powershell
+$env:PG_BIN = "$env:TEMP\mpai-tools\node_modules\@embedded-postgres\windows-x64\native\bin"
+.\.venv\Scripts\python.exe scripts/local_preview.py
+```
+
+Open [local Data Sources](http://127.0.0.1:5182/data-sources). The preview runs a local administrator on loopback with FastAPI on 8182 and PostgreSQL on 55472. It uses no hosted credentials. It stores data under ~/.marketpulse-preview and initializes migrations only on first start. Stop with Ctrl+C. Keep the ports private. Use non-sensitive development files only.
+
+## Import prices
+
+An organization admin can download the empty CSV template in Data Sources. Expand the format guide for valid names, then select a file. Review counts and up to five new offers before choosing Import. Fix any reported lines in the source file and select it again. The dashboard and collection history refresh on success. See [data strategy](docs/data-strategy.md). A deployed workspace needs the [CSV migration](supabase/migrations/20261229000200_csv_import.sql) and the matching API before enabling the UI.
 
 ## Run locally
 
@@ -53,10 +68,20 @@ python -m pytest backend/tests
 
 Set TEST_DATABASE_URL to an isolated local PostgreSQL admin URI for integration tests. They create and drop randomly named test databases and may create the authenticated role. Without it, database tests skip. Never use hosted project credentials for these tests.
 
-For the optional browser smoke test, use an isolated standalone stack, import backend/tests/sample.csv there only, install Playwright locally with `npm install --no-save --package-lock=false playwright`, run `npx playwright install chromium`, then `node scripts/smoke.cjs`. Set CHECK_LOGIN=true to test the login screen alone against a configured Supabase frontend.
+For the optional browser smoke test, use an isolated standalone stack, import backend/tests/sample.csv there only, install Playwright locally with `npm install --no-save --package-lock=false playwright`, run `npx playwright install chromium`, then `node scripts/smoke.cjs`. Set CHECK_CSV=true only on an empty isolated standalone workspace to exercise the browser upload using the fixture instead of preloading it. Set CHECK_LOGIN=true to test the login screen alone against a configured Supabase frontend.
 
 See [architecture](docs/architecture.md), [API](docs/api.md), [database](docs/database.md), [roadmap](ROADMAP.md) and [original product direction](docs/product.md).
 
 ## Hosted development API
 
 Follow the [Render Free setup](docs/render.md) to use the local frontend with a hosted FastAPI service.
+
+## Vercel frontend
+
+The personal test site is [mpai-marketpulse.vercel.app](https://mpai-marketpulse.vercel.app). It was deployed manually from prebuilt output. To publish an approved update from the linked project in PowerShell, run `$env:NITRO_PRESET="vercel"`, then `npm run build` and, on success, `vercel deploy --prebuilt --prod --archive=tgz`. Use the intended public Supabase configuration locally for prebuilt deploys. Remove the shell override afterwards with `Remove-Item Env:NITRO_PRESET`.
+
+Use the repository root, Node 24 and `npm run build`. Vercel sets VERCEL=1, which selects Nitro's Vercel preset. Configure VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY for each deployment environment. Keep database credentials, import settings and local identity overrides off Vercel.
+
+The browser uses same-origin /api/v1 requests. Nitro generates a private, uncached rewrite to the MPAI Render service in vite.config.ts. Direct local development still uses VITE_API_URL. To check the Vercel output locally, set NITRO_PRESET=vercel for one build and inspect .vercel/output/config.json.
+
+After deployment check /api/v1/health and confirm /api/v1/organizations returns 401 without a session. On a phone, sign in, open the mobile menu and reload a nested route. Remove the development notice and noindex tag when the application is ready for public discovery.

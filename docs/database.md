@@ -1,6 +1,8 @@
 # Database
 
-Apply migrations in filename order. See [setup](../README.md). Supabase owns auth.users. Organizations have many users through organization_members. Admin and viewer currently share read-only access. Users can read their own memberships and associated organizations. Shared read-only references include markets, locations, competitors and vehicle_categories. The seed contains Danish reference names only.
+The MPAI project has already applied 20261229000100_foundation.sql and 20261229000200_csv_import.sql. Preserve both files and every subsequent applied migration. Add schema changes in new timestamped SQL files and apply only pending migrations. Workspace provisioning is a separate one-time operation.
+
+Apply migrations in filename order. See [setup](../README.md). Supabase owns auth.users. Organizations have many users through organization_members. Both roles can read. The new 20261229000200_csv_import.sql migration limits inserts to administrators in the active organization and records initiated_by on browser runs. They can finalize only their own running CSV imports. Price and product changes remain blocked. The local workspace seed assigns its isolated user the admin role. Users can read their own memberships and associated organizations. Shared read-only references include markets, locations, competitors and vehicle_categories. The seed contains Danish reference names only.
 
 Each organization has data_sources and collection_runs. A rental_products record fixes country, both locations, category, timestamps, currency and contract terms. Its duration is elapsed time. Each price_observations row belongs to one product and one run through composite tenant keys. The primary key adds competitor and observed_at to organization and product. Triggers reject edits and deletes to terms and prices. Totals use numeric(12,2). All instants use timestamptz.
 

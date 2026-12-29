@@ -1,0 +1,12 @@
+.env
+.env.*
+.venv
+.output
+.wrangler
+.tanstack
+backend
+supabase
+scripts
+docs
+*.csv
+*.log

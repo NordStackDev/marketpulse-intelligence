@@ -1,5 +1,8 @@
+import csv
 import json
 import logging
+from contextlib import contextmanager
+from io import StringIO
 from typing import Annotated
 from uuid import UUID
 
@@ -11,9 +14,20 @@ from fastapi.responses import JSONResponse
 from psycopg.rows import dict_row
 
 from .config import settings
+from .ingestion import (
+    MAX_BYTES,
+    MAX_ROWS,
+    inspect_batch,
+    read_csv,
+    references,
+    write_batch,
+)
 from .repository import history, overview
 from .schemas import (
     CollectionRun,
+    CsvOptions,
+    CsvPreview,
+    CsvResult,
     Filters,
     History,
     HistoryPage,
@@ -25,6 +39,7 @@ app = FastAPI(title="MarketPulse AI", version="1.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[settings.web_origin],
+    allow_methods=["GET", "POST"],
     allow_headers=["Authorization", "X-Organization-ID"],
 )
 log = logging.getLogger("uvicorn.error")
@@ -67,7 +82,8 @@ def identity(authorization: str | None = Header(None)) -> UUID:
         raise HTTPException(503, "Auth unavailable") from exc
 
 
-def connection(user: Annotated[UUID, Depends(identity)]):
+@contextmanager
+def session(user: UUID, *, write: bool = False):
     if not settings.database_url:
         raise HTTPException(503, "Database not configured")
     with psycopg.connect(
@@ -76,9 +92,17 @@ def connection(user: Annotated[UUID, Depends(identity)]):
         connect_timeout=4,
         prepare_threshold=None,
     ) as db:
-        db.execute("set transaction isolation level repeatable read, read only")
+        if write:
+            db.execute("set transaction isolation level repeatable read")
+        else:
+            db.execute("set transaction isolation level repeatable read, read only")
         db.execute("set local role authenticated")
         db.execute("select set_config('request.jwt.claim.sub',%s,true)", (str(user),))
+        yield db
+
+
+def connection(user: Annotated[UUID, Depends(identity)]):
+    with session(user) as db:
         yield db
 
 
@@ -86,7 +110,9 @@ def connection(user: Annotated[UUID, Depends(identity)]):
 def organizations(
     db: Annotated[psycopg.Connection, Depends(connection)],
 ) -> list[Organization]:
-    return db.execute("select id,name from organizations order by name,id").fetchall()
+    return db.execute(
+        "select o.id,o.name,m.member_role as role from organizations o join organization_members m on m.organization_id=o.id where m.user_id=auth.uid() order by o.name,o.id"
+    ).fetchall()
 
 
 def tenant(
@@ -138,3 +164,114 @@ def runs(
         order by started_at desc,id limit %s offset %s""",
         (limit, offset),
     ).fetchall()
+
+
+async def csv_content(request: Request) -> str:
+    if (
+        request.headers.get("content-type", "").split(";")[0].strip().lower()
+        != "text/csv"
+    ):
+        raise HTTPException(415, "Choose a CSV file.")
+    data = bytearray()
+    async for chunk in request.stream():
+        if len(data) + len(chunk) > MAX_BYTES:
+            raise HTTPException(413, "Split the file into uploads of at most 1 MiB.")
+        data.extend(chunk)
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise HTTPException(422, "Save the file as UTF-8 CSV.") from exc
+
+
+@contextmanager
+def import_session(user: UUID, org: UUID, *, write: bool = False):
+    with session(user, write=write) as db:
+        db.execute("select set_config('app.org',%s,true)", (str(org),))
+        if not db.execute(
+            """select 1 from organization_members
+            where organization_id=%s and user_id=auth.uid() and member_role='admin'""",
+            (org,),
+        ).fetchone():
+            raise HTTPException(
+                403, "Only organization administrators can import prices."
+            )
+        if not db.execute(
+            "select 1 from data_sources where organization_id=%s and name='csv'", (org,)
+        ).fetchone():
+            raise HTTPException(
+                409, "The CSV source is not configured for this organization."
+            )
+        yield db
+
+
+User = Annotated[UUID, Depends(identity)]
+Org = Annotated[UUID, Header(alias="X-Organization-ID")]
+CsvText = Annotated[str, Depends(csv_content)]
+CSV_DOC = {
+    "requestBody": {
+        "required": True,
+        "content": {"text/csv": {"schema": {"type": "string"}}},
+    }
+}
+
+
+@app.get("/api/v1/data-sources/csv")
+def csv_options(user: User, org: Org) -> CsvOptions:
+    with import_session(user, org) as db:
+        return CsvOptions(**references(db))
+
+
+def review(db, org, text):
+    try:
+        return inspect_batch(
+            db, org, read_csv(StringIO(text, newline="")), limit=MAX_ROWS
+        )
+    except csv.Error as exc:
+        raise HTTPException(
+            422, "Malformed CSV. Check quotes and column lengths."
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.post("/api/v1/data-sources/csv/preview", openapi_extra=CSV_DOC)
+def preview_csv(user: User, org: Org, text: CsvText) -> CsvPreview:
+    with import_session(user, org) as db:
+        return review(db, org, text).preview
+
+
+@app.post("/api/v1/data-sources/csv/commit", openapi_extra=CSV_DOC)
+def commit_csv(
+    user: User,
+    org: Org,
+    text: CsvText,
+    expected: Annotated[int, Query(ge=1, le=MAX_ROWS)],
+) -> CsvResult:
+    try:
+        with import_session(user, org, write=True) as db:
+            batch = review(db, org, text)
+            if batch.preview.invalid or batch.preview.new != expected:
+                raise HTTPException(
+                    409, "File or history changed. Preview the file again."
+                )
+            run = db.execute(
+                """insert into collection_runs(organization_id,source,status,initiated_by)
+                values (%s,'csv','running',auth.uid()) returning id""",
+                (org,),
+            ).fetchone()["id"]
+            count = write_batch(db, org, run, batch)
+            db.execute(
+                """update collection_runs set status='completed',inserted=%s,finished_at=clock_timestamp()
+                where organization_id=%s and id=%s""",
+                (count, org, run),
+            )
+            return CsvResult(inserted=count, duplicates=batch.preview.duplicates)
+    except (
+        psycopg.IntegrityError,
+        psycopg.errors.SerializationFailure,
+        psycopg.errors.DeadlockDetected,
+        ValueError,
+    ) as exc:
+        raise HTTPException(
+            409, "Import cancelled. Reload the preview to check for changes."
+        ) from exc

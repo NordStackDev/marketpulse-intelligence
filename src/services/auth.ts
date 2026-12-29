@@ -6,6 +6,8 @@ export const standalone =
   import.meta.env.DEV && import.meta.env["VITE_LOCAL_AUTH"] === "true" && !url;
 export const auth =
   typeof window !== "undefined" && url && key ? createClient(url, key).auth : null;
+/** Null for the local development identity, which has no session to end. */
+export const signOut = auth && ((scope: "local" | "global") => auth.signOut({ scope }));
 
 export async function api(
   path: string,
@@ -22,15 +24,23 @@ export async function api(
   if (organization) headers.set("X-Organization-ID", organization);
   const csv = payload && payload instanceof File;
   if (payload) headers.set("Content-Type", csv ? "text/csv" : "application/json");
-  const response = await fetch(
-    (import.meta.env["VITE_API_URL"] ?? "http://127.0.0.1:8000") + "/api/v1/" + path,
-    {
-      headers,
-      signal,
-      ...(payload ? { method: "POST", body: csv ? payload : JSON.stringify(payload) } : {}),
-    },
-  );
+  const localIntegrations =
+    import.meta.env.DEV &&
+    import.meta.env["VITE_LOCAL_INTEGRATIONS"] === "true" &&
+    !standalone &&
+    (path === "integrations" || path.startsWith("integrations/"));
+  const origin = localIntegrations
+    ? "http://127.0.0.1:8185"
+    : (import.meta.env["VITE_API_URL"] ?? "http://127.0.0.1:8000");
+  const response = await fetch(origin + "/api/v1/" + path, {
+    headers,
+    signal,
+    ...(payload ? { method: "POST", body: csv ? payload : JSON.stringify(payload) } : {}),
+  });
   if (!response.ok) {
+    if (response.status === 404 && path.startsWith("integrations/")) {
+      throw new Error("The selected API does not include this integration.");
+    }
     const body = await response.json().catch(() => null);
     if (response.status === 422 && Array.isArray(body?.detail)) {
       const issue = body.detail[0];

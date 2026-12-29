@@ -1,7 +1,9 @@
+import asyncio
 import csv
 import json
 import logging
-from contextlib import contextmanager
+from contextlib import asynccontextmanager, contextmanager, suppress
+from datetime import UTC, datetime
 from io import StringIO
 from typing import Annotated
 from uuid import UUID
@@ -13,6 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from psycopg.rows import dict_row
 
+from .analytics import fleet_report
 from .config import settings
 from .ingestion import (
     MAX_BYTES,
@@ -22,6 +25,8 @@ from .ingestion import (
     references,
     write_batch,
 )
+from .integrations import configured, probe, statistics_cache
+from .rentals import rental_data, review_days
 from .repository import competitor_report, history, overview
 from .schemas import (
     CollectionRun,
@@ -36,9 +41,35 @@ from .schemas import (
     Organization,
     Overview,
     SavedOffer,
+    Schedule,
+    ScheduledFeed,
 )
+from .travel import sources, travel_report
 
-app = FastAPI(title="MarketPulse AI", version="1.0")
+
+async def refresh_statistics():
+    while True:
+        await asyncio.gather(
+            *(
+                asyncio.to_thread(source.sync)
+                for source in (statistics_cache, *sources.values())
+            )
+        )
+        await asyncio.sleep(300)
+
+
+@asynccontextmanager
+async def lifespan(app):
+    worker = asyncio.create_task(refresh_statistics())
+    try:
+        yield
+    finally:
+        worker.cancel()
+        with suppress(asyncio.CancelledError):
+            await worker
+
+
+app = FastAPI(lifespan=lifespan, title="MarketPulse AI", version="1.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[settings.web_origin],
@@ -162,7 +193,7 @@ def runs(
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[CollectionRun]:
     return db.execute(
-        """select id,source,status,started_at,finished_at,inserted from collection_runs
+        """select id,source,status,started_at,finished_at,inserted,issue,duplicates from collection_runs
         where organization_id=current_setting('app.org')::uuid
         order by started_at desc,id limit %s offset %s""",
         (limit, offset),
@@ -332,3 +363,104 @@ def record_offer(user: User, org: Org, offer: Observation) -> SavedOffer:
         raise HTTPException(
             409, "Price history changed. Check the latest observations before retrying."
         ) from exc
+
+
+@app.get("/api/v1/data-sources/feeds")
+def feeds(db: Annotated[psycopg.Connection, Depends(tenant)]) -> list[ScheduledFeed]:
+    return db.execute("""select name,enabled,hour_utc from data_sources
+      where organization_id=current_setting('app.org')::uuid and hour_utc is not null
+      order by name""").fetchall()
+
+
+@app.post("/api/v1/data-sources/feeds/{name}")
+def schedule_feed(user: User, org: Org, name: str, schedule: Schedule) -> ScheduledFeed:
+    with session(user, write=True) as db:
+        row = db.execute(
+            """update data_sources set enabled=%s,hour_utc=%s
+               where organization_id=%s and name=%s and hour_utc is not null
+               returning name,enabled,hour_utc""",
+            (schedule.enabled, schedule.hour_utc, org, name),
+        ).fetchone()
+        if not row:
+            raise HTTPException(
+                403, "A registered feed and administrator access are required."
+            )
+        return ScheduledFeed(**row)
+
+
+@app.get("/api/v1/rentals")
+def rental_report(
+    db: Annotated[psycopg.Connection, Depends(tenant)], station: str = ""
+):
+    today, locations, location, rows = rental_data(db, station)
+    return {
+        "today": today,
+        "locations": locations,
+        "location": location,
+        "classes": fleet_report(rows, today),
+    }
+
+
+@app.post("/api/v1/rentals/import", openapi_extra=CSV_DOC)
+def rental_import(user: User, org: Org, text: CsvText, commit: bool = False):
+    try:
+        with session(user, write=commit) as db:
+            db.execute("select set_config('app.org',%s,true)", (str(org),))
+            if not db.execute(
+                """select 1 from organization_members where organization_id=%s
+               and user_id=auth.uid() and member_role='admin'""",
+                (org,),
+            ).fetchone():
+                raise HTTPException(403, "Administrator access required.")
+            return review_days(db, org, text, commit)
+    except (
+        psycopg.IntegrityError,
+        psycopg.errors.SerializationFailure,
+        psycopg.errors.DeadlockDetected,
+    ) as exc:
+        raise HTTPException(
+            409, "Rental import cancelled. Review the file again."
+        ) from exc
+
+
+@app.get("/api/v1/integrations/airports")
+def airport_statistics(user: User, org: Org):
+    with session(user) as db:
+        tenant(db, org)
+    statistics_cache.sync()
+    if not statistics_cache.snapshot:
+        raise HTTPException(503, "Statistics Denmark unavailable.")
+    return {**statistics_cache.snapshot, "stale": statistics_cache.failed}
+
+
+def admin_integrations(user, org):
+    with session(user) as db:
+        if not db.execute(
+            """select 1 from organization_members where organization_id=%s
+               and user_id=auth.uid() and member_role='admin'""",
+            (org,),
+        ).fetchone():
+            raise HTTPException(403, "Administrator access required.")
+    return configured(org)
+
+
+@app.get("/api/v1/integrations")
+def integrations(user: User, org: Org):
+    return admin_integrations(user, org)
+
+
+@app.post("/api/v1/integrations/{provider}/check")
+def check_provider(user: User, org: Org, provider: str):
+    if not admin_integrations(user, org).get(provider):
+        raise HTTPException(409, "Credentials unavailable for this organization.")
+    try:
+        return probe(provider)
+    except (httpx.HTTPError, ValueError, TypeError, KeyError) as exc:
+        raise HTTPException(502, "Check provider access and credentials.") from exc
+
+
+@app.get("/api/v1/integrations/travel")
+def travel_signals(user: User, org: Org):
+    with session(user) as db:
+        tenant(db, org)
+    return travel_report(datetime.now(UTC))

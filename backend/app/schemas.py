@@ -68,7 +68,20 @@ class Quote(BaseModel):
     status: str
 
 
+class DailyMarket(BaseModel):
+    date: str
+    minimum: float | None
+    median: float | None
+    maximum: float | None
+    available: int
+    incomplete: int
+    observed: int
+    matched: int
+    matched_change: float | None
+
+
 class Overview(BaseModel):
+    daily: list[DailyMarket] = []
     locations: list[str] = []
     categories: list[str] = []
     brands: list[str] = []
@@ -131,6 +144,17 @@ class CollectionRun(BaseModel):
     started_at: datetime
     finished_at: datetime | None
     inserted: int | None
+    issue: str | None = None
+    duplicates: int | None = None
+
+
+class Schedule(BaseModel):
+    enabled: bool = Field(strict=True)
+    hour_utc: int = Field(ge=0, le=23, strict=True)
+
+
+class ScheduledFeed(Schedule):
+    name: str
 
 
 class CsvIssue(BaseModel):

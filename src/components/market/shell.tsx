@@ -1,6 +1,8 @@
+import { useTranslation } from "@/lib/language";
 import { useAccount, Context, defaults, useMarket } from "./context";
 import { type Overview } from "@/services/market";
 import { DevelopmentNotice } from "./development-notice";
+import { ProfileMenu } from "./profile-menu";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useRouterState, useNavigate } from "@tanstack/react-router";
 import {
@@ -13,7 +15,6 @@ import {
   Sparkles,
   Bell,
   Database,
-  Settings,
   PanelLeftClose,
   PanelLeftOpen,
   ChevronRight,
@@ -31,8 +32,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { formatDay } from "@/lib/format";
 import { filterSearch, type Filters } from "@/lib/market-data";
-const navigation = [
+import { readStored, store } from "@/lib/storage";
+const workspace = [
   { title: "Overview", path: "/" as const, icon: LayoutDashboard },
   {
     title: "Market Intelligence",
@@ -41,12 +44,14 @@ const navigation = [
   },
   { title: "Competitors", path: "/competitors" as const, icon: Users },
   { title: "Forecasting", path: "/forecasting" as const, icon: TrendingUp },
-  { title: "Scenario Simulator", path: "/scenario-simulator" as const, icon: SlidersHorizontal },
+  { title: "Fleet Planner", path: "/scenario-simulator" as const, icon: SlidersHorizontal },
+  { title: "Data Sources", path: "/data-sources" as const, icon: Database },
+];
+const planned = [
   { title: "AI Analyst", path: "/ai-analyst" as const, icon: Sparkles },
   { title: "Alerts", path: "/alerts" as const, icon: Bell },
-  { title: "Data Sources", path: "/data-sources" as const, icon: Database },
-  { title: "Settings", path: "/settings" as const, icon: Settings },
 ];
+const navigation = [...workspace, ...planned];
 export function FilterSelect({
   label,
   value,
@@ -60,6 +65,8 @@ export function FilterSelect({
   onChange: (v: string) => void;
   icon?: ReactNode;
 }) {
+  const tr = useTranslation();
+
   return (
     <Select value={value} onValueChange={onChange}>
       <SelectTrigger aria-label={label} className="filter-select">
@@ -71,7 +78,7 @@ export function FilterSelect({
       <SelectContent>
         {options.map((v) => (
           <SelectItem value={v} key={v}>
-            {v}
+            {tr(v)}
           </SelectItem>
         ))}
       </SelectContent>
@@ -79,19 +86,39 @@ export function FilterSelect({
   );
 }
 export function AppShell({ children }: { children: ReactNode }) {
+  const tr = useTranslation();
+
   const account = useAccount();
   const location = useRouterState({ select: (s) => s.location });
   const filters = filterSearch(location.search);
   const navigate = useNavigate();
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => readStored("sidebar") === "collapsed");
   const [mobile, setMobile] = useState(false);
   const [ready, setReady] = useState(false);
-  const [preferences, savePreferences] = useState(defaults);
+  const [preferences, setPreferences] = useState(defaults);
   const [read, setRead] = useState<number[]>([]);
-  useEffect(() => setReady(true), []);
-  const update = (patch: Filters) =>
-    navigate({ to: location.pathname, search: filterSearch({ ...filters, ...patch }) });
-  const current = navigation.find((n) => n.path === location.pathname)?.title ?? "Overview";
+  useEffect(() => {
+    setReady(true);
+    setPreferences((p) => ({ ...p, compact: readStored("compact") === "true" }));
+  }, []);
+  const savePreferences = (next: typeof defaults) => {
+    setPreferences(next);
+    store("compact", String(next.compact));
+  };
+  const update = (patch: Filters, { keepPosition = false } = {}) =>
+    navigate({
+      to: location.pathname,
+      search: filterSearch({ ...filters, ...patch }),
+      resetScroll: !keepPosition,
+    });
+  const labels = !collapsed || mobile;
+  const current =
+    navigation.find((n) => n.path === location.pathname)?.title ??
+    (location.pathname === "/settings" ? tr("Settings") : tr("Overview"));
+  const pageTitle = tr(current);
+  useEffect(() => {
+    document.title = pageTitle + " \u00b7 MarketPulse AI";
+  }, [pageTitle, location.pathname]);
   return (
     <Context.Provider
       value={{
@@ -115,53 +142,61 @@ export function AppShell({ children }: { children: ReactNode }) {
             {(!collapsed || mobile) && (
               <div className="brand-name">
                 MarketPulse <span className="text-primary">AI</span>
-                <small>MARKET INTELLIGENCE</small>
+                <small>{tr("MARKET INTELLIGENCE")}</small>
               </div>
             )}
           </div>
           <button
             className="icon-button mobile-close"
-            aria-label="Close navigation"
+            aria-label={tr("Close navigation")}
             onClick={() => setMobile(false)}
           >
             <X />
           </button>
-          {(!collapsed || mobile) && <div className="nav-label">Workspace</div>}
-          <nav aria-label="Main navigation">
-            {navigation.map((n, i) => (
-              <div key={n.path}>
-                {i === 6 && (!collapsed || mobile) && <div className="nav-label">Manage</div>}
-                <Link
-                  to={n.path}
-                  search={filters}
-                  onClick={() => setMobile(false)}
-                  className={`nav-item ${current === n.title ? "active" : ""}`}
-                  title={n.title}
-                >
-                  <n.icon />
-                  {(!collapsed || mobile) && (
-                    <>
-                      <span>{n.title}</span>
-                    </>
-                  )}
-                </Link>
+          <nav aria-label={tr("Main navigation")}>
+            {[
+              { label: tr("Workspace"), items: workspace },
+              { label: tr("More"), items: planned },
+            ].map((group) => (
+              <div key={group.label} className={group.items === planned ? "nav-planned" : ""}>
+                {labels && <div className="nav-label">{group.label}</div>}
+                {group.items.map((n) => (
+                  <Link
+                    key={n.path}
+                    to={n.path}
+                    search={filters}
+                    onClick={() => setMobile(false)}
+                    className={`nav-item ${current === n.title ? "active" : ""}`}
+                    title={
+                      group.items === planned
+                        ? `${tr(n.title)} \u00b7 ${tr("Coming soon")}`
+                        : tr(n.title)
+                    }
+                  >
+                    <n.icon />
+                    {labels && <span>{tr(n.title)}</span>}
+                    {labels && group.items === planned && (
+                      <span className="nav-soon">{tr("Soon")}</span>
+                    )}
+                  </Link>
+                ))}
               </div>
             ))}
           </nav>
           <div className="sidebar-bottom">
             {(!collapsed || mobile) && (
               <div className="rounded-md border border-border bg-background p-3 mb-5">
-                <div className="flex gap-2 items-center text-[10px] font-medium">
+                <div className="flex gap-2 items-center text-[11px] font-medium">
                   <span className="dot text-positive" />
-                  Price monitoring
+                  {tr("Price monitoring")}
                 </div>
                 <p className="muted-note mt-2">
-                  Explore the market.
+                  {tr("Explore the market.")}
                   <br />
-                  Make your next move.
+                  {tr("Make your next move.")}
                 </p>
                 <Link to="/data-sources" search={filters} className="text-link mt-3">
-                  View sources <ArrowUpRight />
+                  {tr("View sources")} <ArrowUpRight />
                 </Link>
               </div>
             )}
@@ -171,8 +206,8 @@ export function AppShell({ children }: { children: ReactNode }) {
               </div>
               {(!collapsed || mobile) && (
                 <div className="min-w-0">
-                  <div className="text-[11px] font-semibold truncate">{account.name}</div>
-                  <div className="text-[9px] text-muted-foreground mt-1">Organization</div>
+                  <div className="text-[13px] font-semibold truncate">{account.name}</div>
+                  <div className="text-[11px] text-muted-foreground mt-1">{tr("Organization")}</div>
                 </div>
               )}
             </div>
@@ -184,38 +219,24 @@ export function AppShell({ children }: { children: ReactNode }) {
               {ready && (
                 <button
                   className="icon-button"
-                  aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+                  aria-label={collapsed ? tr("Expand sidebar") : tr("Collapse sidebar")}
                   onClick={() => {
                     if (window.innerWidth <= 800) setMobile(!mobile);
-                    else setCollapsed(!collapsed);
+                    else {
+                      setCollapsed(!collapsed);
+                      store("sidebar", collapsed ? "expanded" : "collapsed");
+                    }
                   }}
                 >
                   {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
                 </button>
               )}
-              <span>Workspace</span>
+              <span>{tr("Workspace")}</span>
               <ChevronRight size={12} />
-              <span className="text-foreground font-medium">{current}</span>
+              <span className="text-foreground font-medium">{tr(current)}</span>
             </div>
             <div className="top-actions">
-              {account.controls}{" "}
-              <Link
-                to="/alerts"
-                search={filters}
-                className="icon-button relative"
-                aria-label="View alerts"
-              >
-                <Bell />
-              </Link>
-              <div className="h-5 border-l border-border" />
-              <Link
-                to="/settings"
-                search={filters}
-                aria-label="User preferences"
-                className="avatar"
-              >
-                <Settings size={14} />
-              </Link>
+              <ProfileMenu />
             </div>
           </header>
           <main className="content">
@@ -224,8 +245,8 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
             {children}
             <footer className="footer">
-              <span>MarketPulse AI · Intelligence that moves you forward.</span>
-              <span>Imported rental totals</span>
+              <span>{tr("MarketPulse AI · Intelligence that moves you forward.")}</span>
+              <span>{tr("Imported rental totals")}</span>
             </footer>
           </main>
         </div>
@@ -254,33 +275,41 @@ export function PageHeading({
     </>
   );
 }
+/** Shows a new choice at once, while the previous results are still on screen. */
+export const shown = (chosen: string | undefined, options: string[], current: string) =>
+  chosen && options.includes(chosen) ? chosen : current;
+
 export function GlobalFilters({ data }: { data: Overview }) {
+  const tr = useTranslation();
+
   const { filters, update } = useMarket();
   return (
     <div className="filters">
       <div className="filter-group flex-wrap">
         <FilterSelect
-          label="Location"
-          value={data.location}
+          label={tr("Location")}
+          value={shown(filters.location, data.locations, data.location)}
           options={data.locations}
-          onChange={(v) => update({ location: v, category: "", product: "", competitor: "" })}
+          onChange={(v) =>
+            update({ location: v, category: "", product: "", competitor: "", tab: "" })
+          }
           icon={<MapPin />}
         />
         <FilterSelect
-          label="Vehicle category"
-          value={data.category}
+          label={tr("Vehicle category")}
+          value={shown(filters.category, data.categories, data.category)}
           options={data.categories}
           onChange={(v) => update({ category: v, product: "", competitor: "" })}
           icon={<Car />}
         />
         <FilterSelect
-          label="Competitor"
+          label={tr("Competitor")}
           value={filters.competitor || "All competitors"}
           options={["All competitors", ...data.brands]}
           onChange={(v) => update({ competitor: v === "All competitors" ? "" : v })}
         />
         <Select value={filters.range ?? "30"} onValueChange={(v) => update({ range: v })}>
-          <SelectTrigger aria-label="Date range" className="filter-select">
+          <SelectTrigger aria-label={tr("Date range")} className="filter-select">
             <span className="flex items-center gap-2">
               <CalendarDays />
               <SelectValue />
@@ -289,15 +318,15 @@ export function GlobalFilters({ data }: { data: Overview }) {
           <SelectContent>
             {["7", "14", "30", "90"].map((v) => (
               <SelectItem key={v} value={v}>
-                Last {v} days
+                {tr("Last")} {v} {tr("days")}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
       </div>
-      <span className="filter-info text-[9px] text-muted-foreground flex items-center gap-1.5">
+      <span className="filter-info text-[11px] text-muted-foreground flex items-center gap-1.5">
         <span className="dot text-positive" />
-        As of {data.as_of}
+        {tr("As of")} {formatDay(data.as_of)}
       </span>
     </div>
   );

@@ -11,7 +11,9 @@ from pathlib import Path
 import psycopg
 
 ROOT = Path(__file__).resolve().parents[1]
-WORK = Path.home() / ".marketpulse-preview"
+RENTALS = os.getenv("MPAI_RENTAL_PREVIEW") == "1"
+WORK = Path.home() / (".marketpulse-rentals-preview" if RENTALS else ".marketpulse-preview")
+DB_PORT, API_PORT, WEB_PORT = (55474, 8184, 5184) if RENTALS else (55472, 8182, 5182)
 DB = WORK / "data"
 USER = "00000000-0000-4000-8000-000000000001"
 ORG = "00000000-0000-4000-8000-000000000002"
@@ -57,7 +59,7 @@ def main():
             "UTF8",
             "--locale=C",
         )
-    url = f"postgresql://postgres:{password.read_text(encoding='ascii')}@127.0.0.1:55472/postgres"
+    url = f"postgresql://postgres:{password.read_text(encoding='ascii')}@127.0.0.1:{DB_PORT}/postgres"
     pg_command(
         "pg_ctl",
         "-D",
@@ -65,7 +67,7 @@ def main():
         "-l",
         WORK / "postgres.log",
         "-o",
-        "-h 127.0.0.1 -p 55472",
+        f"-h 127.0.0.1 -p {DB_PORT}",
         "start",
     )
     services = []
@@ -76,8 +78,8 @@ def main():
             VITE_SUPABASE_URL="",
             VITE_SUPABASE_PUBLISHABLE_KEY="",
             VITE_LOCAL_AUTH="true",
-            VITE_API_URL="http://127.0.0.1:8182",
-            WEB_ORIGIN="http://127.0.0.1:5182",
+            VITE_API_URL=f"http://127.0.0.1:{API_PORT}",
+            WEB_ORIGIN=f"http://127.0.0.1:{WEB_PORT}",
         )
         # Run uvicorn outside the repository so dotenv cannot load hosted credentials.
         services.append(
@@ -92,7 +94,7 @@ def main():
                     "--host",
                     "127.0.0.1",
                     "--port",
-                    "8182",
+                    str(API_PORT),
                 ],
                 cwd=WORK,
                 env=dict(
@@ -113,7 +115,7 @@ def main():
                     "--host",
                     "127.0.0.1",
                     "--port",
-                    "5182",
+                    str(WEB_PORT),
                     "--strictPort",
                 ],
                 cwd=ROOT,

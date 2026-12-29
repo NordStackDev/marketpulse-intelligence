@@ -1,4 +1,6 @@
 export type Filters = {
+  tourism?: string;
+  station?: string;
   competitor?: string;
   product?: string;
   location?: string;
@@ -13,6 +15,7 @@ export type Filters = {
 export const filterSearch = (raw: Record<string, unknown>): Filters => {
   const out: Filters = {};
   for (const key of [
+    "station",
     "competitor",
     "product",
     "location",
@@ -29,6 +32,7 @@ export const filterSearch = (raw: Record<string, unknown>): Filters => {
   else delete out.range;
   if (typeof raw["product"] === "number" && Number.isSafeInteger(raw["product"]))
     out.product = String(raw["product"]);
+  if (raw["tourism"] === "hotels" || raw["tourism"] === "guests") out.tourism = raw["tourism"];
   return out;
 };
 export const pageHead = (title: string) => ({

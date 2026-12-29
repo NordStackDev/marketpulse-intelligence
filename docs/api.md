@@ -14,7 +14,7 @@ Price queries accept location, category, product, competitor and range (1–90 d
 
 Errors use detail. Missing organization gives 400, invalid authentication 401, denied membership 403, invalid filters 422 and unavailable dependencies 503.
 
-Planned contracts cover market trends and volatility, forecast accuracy, alerts, scenario simulation and analyst chat.
+Planned contracts cover market trends and volatility, forecast accuracy, alerts and analyst chat.
 
 ## CSV import
 

@@ -12,7 +12,7 @@ Create a functional application with the following pages:
 - **Market Intelligence:** Historical market data, pricing trends and market volatility.
 - **Competitors:** Competitor price comparisons, availability, market positioning and historical pricing.
 - **Forecasting:** Interactive 7, 14 and 30-day price and demand forecasts with uncertainty intervals.
-- **Scenario Simulator:** Interactive controls for simulating pricing and demand changes.
+- **Fleet Planner:** Estimates the cars needed per class next season from the company's own rentals and official Danish travel figures.
 - **AI Analyst:** A conversational interface for analyzing market data.
 - **Alerts:** Market anomalies, competitor price changes and emerging trends.
 - **Data Sources:** External integrations and data collection statuses.

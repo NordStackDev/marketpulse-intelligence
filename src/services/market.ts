@@ -14,6 +14,24 @@ export const overview = z.object({
   currency: z.string(),
   as_of: z.string(),
   mean: price,
+  median: price,
+  deviation: price,
+  volatility: price,
+  daily: z
+    .array(
+      z.object({
+        date: z.string(),
+        minimum: price,
+        median: price,
+        maximum: price,
+        available: z.number(),
+        observed: z.number(),
+        incomplete: z.number(),
+        matched: z.number(),
+        matched_change: price,
+      }),
+    )
+    .optional(),
   minimum: price,
   maximum: price,
   availability: price,
@@ -37,6 +55,8 @@ const runs = z.array(
     status: z.string(),
     started_at: z.string(),
     inserted: z.number().nullable(),
+    duplicates: z.number().nullish(),
+    issue: z.string().nullish(),
   }),
 );
 export async function fetchRuns(organization: string, signal: AbortSignal) {
@@ -50,4 +70,20 @@ export function marketParams(filters: Filters) {
     if (value) params.set(key, value);
   }
   return params;
+}
+
+const feedSchema = z.object({ name: z.string(), hour_utc: z.number(), enabled: z.boolean() });
+export type Feed = z.infer<typeof feedSchema>;
+export async function fetchFeeds(organization: string, signal: AbortSignal) {
+  return z.array(feedSchema).parse(await api("data-sources/feeds", signal, organization));
+}
+export async function saveSchedule(organization: string, feed: Feed) {
+  return feedSchema.parse(
+    await api(
+      "data-sources/feeds/" + encodeURIComponent(feed.name),
+      new AbortController().signal,
+      organization,
+      { hour_utc: feed.hour_utc, enabled: feed.enabled },
+    ),
+  );
 }

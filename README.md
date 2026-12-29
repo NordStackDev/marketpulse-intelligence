@@ -1,6 +1,16 @@
 # MarketPulse AI
 
-Monitor Danish car rental offers. Overview, Competitors and Data Sources read organization data from FastAPI. The application starts with no prices. Six other navigation destinations remain placeholders.
+Monitor Danish car rental offers. Overview, Market Intelligence, Competitors, Forecasting and Data Sources read organization data from FastAPI. The application starts with no prices. The Fleet Planner estimates the cars needed per class next season. Two other navigation destinations remain placeholders. See [rental operations](docs/rental-days.md) for booking and fleet imports, historical evaluation and the Avis sandbox check. See [daily price feeds](docs/feeds.md) for private worker setup and licensing checks. Settings and sign-out are in the profile menu. Password reset emails link back to the app, so add each app origin (for example http://localhost:8080/) under Authentication, URL Configuration, Redirect URLs in Supabase.
+
+## API connections
+
+When the local UI uses a hosted API that lacks the new integrations, put `VITE_LOCAL_INTEGRATIONS=true` in the ignored `.env.development.local` and restart `npm run dev`. This requires the repository Python environment and matching server-side Supabase configuration. Open http://localhost:8080. Only integration requests use the loopback API on port 8185. Other requests still use VITE_API_URL. Remove the flag after the hosted API is updated. The standalone preview and production build ignore this override.
+
+Market Intelligence also shows monthly guests and hotel nights in the Capital Region and Southern Denmark, seven upcoming temperature forecasts per airport and a Danish holiday calendar. No file upload or provider key is needed. See [travel data](docs/architecture.md#travel-data) for coverage.
+
+Open Fleet Planner, choose an airport and month, then enter cars owned and cars rented on a normal day last year. See [fleet planning](docs/architecture.md#fleet-planning) for the method and its limits.
+
+Open Market Intelligence for Statistics Denmark airport trends, even without price imports. Data Sources shows the last sync and provider checks. Use the [isolated rental preview](docs/rental-days.md) for local evaluation. See [integration access](docs/architecture.md#api-connections) before configuring any secrets.
 
 ## Install from the repository root
 

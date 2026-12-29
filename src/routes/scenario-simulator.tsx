@@ -1,15 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { PagePlaceholder } from "@/components/market/page-placeholder";
+import { FleetPlanner } from "@/components/market/fleet-planner";
 import { filterSearch, pageHead } from "@/lib/market-data";
 
 export const Route = createFileRoute("/scenario-simulator")({
   validateSearch: filterSearch,
-  head: () => pageHead("Scenario Simulator"),
-  component: () => (
-    <PagePlaceholder
-      title="Scenario Simulator"
-      description="Simulate pricing and demand changes."
-    />
-  ),
+  head: () => pageHead("Fleet Planner"),
+  component: FleetPlanner,
 });

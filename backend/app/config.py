@@ -1,7 +1,7 @@
 from uuid import UUID
 
 from psycopg.conninfo import conninfo_to_dict
-from pydantic import Field, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -17,6 +17,10 @@ class Settings(BaseSettings):
     )
     local_user_id: UUID | None = None
     organization_id: UUID | None = None
+    hq_encoded_token: SecretStr | None = None
+    hq_region: str = ""
+    avis_sandbox_client_id: str = ""
+    avis_sandbox_client_secret: SecretStr | None = None
     country: str = "DK"
     currency: str = "DKK"
     rental_days: int = 3

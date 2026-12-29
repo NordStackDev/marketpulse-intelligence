@@ -290,3 +290,197 @@ def test_manual_competitor_workflow(database):
         ).status_code
         == 403
     )
+
+
+def test_feed_schedule(database):
+    from backend.app.feeds import Feed, run
+
+    api = TestClient(app)
+    feeds = "/api/v1/data-sources/feeds"
+    headers = {"X-Organization-ID": str(ORG)}
+    schedule = {"enabled": True, "hour_utc": 0}
+    calls = []
+
+    def provider(request):
+        calls.append(request)
+        return httpx.Response(
+            200,
+            headers={"content-type": "text/csv"},
+            stream=httpx.ByteStream(
+                CSV.read_bytes().replace(b"2026-", b"2020-").replace(b"2027-", b"2021-")
+            ),
+        )
+
+    feed = Feed(
+        organization=ORG,
+        name="feed-dk",
+        url="https://example.invalid/prices",
+        token="private",
+    )
+    with httpx.Client(transport=httpx.MockTransport(provider)) as client:
+        assert run(feed, client, register=True) == "registered"
+        assert run(feed, client) == "idle"
+        assert api.get(feeds).json() == [
+            {"name": feed.name, "hour_utc": 6, "enabled": False}
+        ]
+        path = feeds + "/" + feed.name
+        assert (
+            api.post(
+                path, json=schedule, headers={"X-Organization-ID": str(uuid4())}
+            ).status_code
+            == 403
+        )
+        assert (
+            api.post(feeds + "/csv", json=schedule, headers=headers).status_code == 403
+        )
+        assert api.post(path, json=schedule, headers=headers).status_code == 200
+        assert run(feed, client) == "completed"
+        assert run(feed, client) == "idle"
+        assert len(calls) == 1 and calls[0].headers["authorization"] == "Bearer private"
+        assert api.get("/api/v1/data-sources/runs").json()[0]["inserted"] == 210
+        data = api.get("/api/v1/dashboard/overview").json()["daily"]
+        assert data[-1]["available"] == 4 and data[-1]["matched"] > 0
+        with psycopg.connect(database) as db:
+            db.execute("update organization_members set member_role='viewer'")
+        assert api.post(path, json=schedule, headers=headers).status_code == 403
+
+
+def test_feed_failure(database):
+    from backend.app.feeds import Feed, run
+
+    feed = Feed(
+        organization=ORG, name="feed-bad", url="https://example.invalid/?key=secret"
+    )
+    with httpx.Client(
+        transport=httpx.MockTransport(lambda r: httpx.Response(403, text="secret"))
+    ) as client:
+        run(feed, client, register=True)
+        with psycopg.connect(database) as db:
+            db.execute(
+                "update data_sources set enabled=true,hour_utc=0 where name='feed-bad'"
+            )
+        assert run(feed, client) == "failed"
+        result = TestClient(app).get("/api/v1/data-sources/runs")
+        assert (
+            result.json()[0]["issue"] == "Provider HTTP 403"
+            and "secret" not in result.text
+        )
+
+
+def test_rental_days(database):
+    from datetime import date, timedelta
+
+    from backend.app.rentals import COLUMNS
+
+    api = TestClient(app)
+    url = "/api/v1/rentals"
+    today = date.fromisoformat(api.get(url).json()["today"])
+    header = ",".join(COLUMNS)
+    rows = [header]
+    for i in range(-56, 7):
+        day = today + timedelta(days=i)
+        snapshot = min(day + timedelta(days=1), today)
+        rows.append(
+            f"{snapshot},{day},Billund Airport,SUV,{day.weekday() + 1 if i < 0 else 2},11,10"
+        )
+
+    def send(lines, commit=True, org=ORG):
+        return api.post(
+            url + "/import",
+            params={"commit": commit},
+            headers={"X-Organization-ID": str(org), "Content-Type": "text/csv"},
+            content="\n".join(lines),
+        )
+
+    assert send(rows, False).json()["new"] == 63
+    assert api.get(url).json()["classes"] == []
+    assert send([*rows, "bad"]).status_code == 422
+    assert send(rows, org=uuid4()).status_code == 403
+    assert send(rows).json()["new"] == 63
+    assert send(rows).json()["duplicates"] == 63
+    assert send([header, rows[-1].replace(",11,10", ",11,12")]).status_code == 409
+    report = api.get(url).json()["classes"][0]
+    assert report["actual"] == 112 and report["booked"] == 14
+    assert report["shortage_days"] == 7 and report["upcoming"][0]["balance"] == -1
+    assert report["outlook"]["pickups"] == 28 and report["outlook"]["mae"] == 0
+    assert (
+        send([header, rows[1].replace(rows[1].split(",")[0], str(today))]).json()["new"]
+        == 1
+    )
+    assert api.get(url).json()["classes"][0]["outlook"] is None
+    with psycopg.connect(database) as db:
+        db.execute("update organization_members set member_role='viewer'")
+    assert send(rows).status_code == 403
+    assert api.get(url).json()["classes"][0]["booked"] == 14
+    with psycopg.connect(database) as db:
+        db.execute("set local role authenticated")
+        assert db.execute("select count(*) from rental_days").fetchone()[0] == 0
+
+
+def test_avis_sandbox(capsys):
+    from backend.app.avis import check
+
+    def handler(request):
+        assert request.url.host == "stage.abgapiservices.com"
+        if request.url.path == "/oauth/token/v1":
+            assert request.headers["client_secret"] == "private"
+            return httpx.Response(200, json={"access_token": "sensitive"})
+        assert request.url.params["country_code"] == "DK"
+        assert "client_secret" not in request.headers
+        assert request.headers["authorization"] == "Bearer sensitive"
+        return httpx.Response(200, json={"locations": []})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        check(client, "id", "private")
+    output = capsys.readouterr().out
+    assert "Billund" in output and "Copenhagen" in output and "sensitive" not in output
+
+
+def test_integration_access(database, monkeypatch):
+    from pydantic import SecretStr
+
+    from backend.app.integrations import statistics_cache
+
+    api = TestClient(app)
+    url = "/api/v1/integrations"
+    headers = {"X-Organization-ID": str(ORG)}
+    monkeypatch.setattr(settings, "hq_encoded_token", SecretStr("private"))
+    monkeypatch.setattr(settings, "hq_region", "europe")
+    monkeypatch.setattr(settings, "avis_sandbox_client_id", "")
+    monkeypatch.setattr(statistics_cache, "sync", lambda: None)
+    monkeypatch.setattr(statistics_cache, "snapshot", None)
+    assert api.get(url + "/airports", headers=headers).status_code == 503
+    assert (
+        api.get(
+            url + "/airports", headers={"X-Organization-ID": str(uuid4())}
+        ).status_code
+        == 403
+    )
+    assert api.get(url, headers=headers).json() == {"hq": True, "avis": False}
+    assert api.post(url + "/avis/check", headers=headers).status_code == 409
+
+    def locations(client, path, headers):
+        assert path == "https://api-europe.hqrentals.app/api-europe/fleets/locations"
+        assert headers["Authorization"] == "Basic private"
+        return httpx.Response(
+            200,
+            request=httpx.Request("GET", path),
+            json={"fleets_locations": [{"name": "private"}]},
+        )
+
+    monkeypatch.setattr(httpx.Client, "get", locations)
+    result = api.post(url + "/hq/check", headers=headers)
+    assert result.status_code == 200 and "private" not in result.text
+    monkeypatch.setattr(settings, "organization_id", uuid4())
+    assert api.post(url + "/hq/check", headers=headers).status_code == 409
+    with psycopg.connect(database) as db:
+        db.execute("update organization_members set member_role='viewer'")
+    assert api.post(url + "/hq/check", headers=headers).status_code == 403
+
+
+def test_travel_access(database):
+    api = TestClient(app)
+    url = "/api/v1/integrations/travel"
+    assert api.get(url, headers={"X-Organization-ID": str(uuid4())}).status_code == 403
+    data = api.get(url, headers={"X-Organization-ID": str(ORG)}).json()
+    assert data["holidays"] and data["TURIST2"]["status"] == "loading"

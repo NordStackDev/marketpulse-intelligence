@@ -1,0 +1,20 @@
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a local password}
+    ports:
+      - "127.0.0.1:54329:5432"
+    volumes:
+      - marketpulse:/var/lib/postgresql/data
+      - ./scripts/local-auth.sql:/docker-entrypoint-initdb.d/01-auth.sql:ro
+      - ./supabase/migrations/20261229000100_foundation.sql:/docker-entrypoint-initdb.d/02-schema.sql:ro
+      - ./supabase/seed.sql:/docker-entrypoint-initdb.d/03-seed.sql:ro
+      - ./scripts/local-workspace.sql:/docker-entrypoint-initdb.d/04-workspace.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+volumes:
+  marketpulse:

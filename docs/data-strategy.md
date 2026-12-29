@@ -1,0 +1,9 @@
+# Authorized collection
+
+Use a UTF-8 comma-separated file with the exact header in [the test fixture](../backend/tests/sample.csv). Never load this fixture into a real workspace. Use registered competitor, location, return_location and category names. Provide observed_at, pickup and dropoff with explicit timezone offsets. Supply insurance, mileage, cancellation, taxes_included and fees_included. Use true or false for inclusion flags.
+
+COUNTRY defaults to DK, CURRENCY to DKK, RENTAL_DAYS to three elapsed 24-hour days and PICKUP_HORIZON to 30 days after observation. Configure allowed names through reference tables. Available quotes require a nonnegative total with up to two decimals. Leave total empty for unavailable, unknown or failed. The latter two have incomplete quality. A failed collection attempt differs from a confirmed lack of inventory.
+
+CsvProvider streams validated records. Each run commits all observations atomically. Duplicate keys with equal totals and status add nothing. Conflicting rows fail the whole run. The operator sees validation details. Run status persists separately. Future licensed providers implement Provider with source-specific authorization, rate limits, retries and audit records.
+
+Use the most recent quote per competitor per UTC day for one exact product. Average, median, bounds and population standard deviation use available totals only. Differences are quote minus selected mean. Volatility is cross-sectional standard deviation divided by mean times 100. Availability is available divided by known available or unavailable offers times 100. Change compares the last two observed means as a percentage of the earlier value. The moving average requires seven observed means. Missing denominators and zero divisors return null. Missing days are not interpolated into the calculations.

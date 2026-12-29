@@ -1,0 +1,7 @@
+# Database
+
+Apply migrations in filename order. See [setup](../README.md). Supabase owns auth.users. Organizations have many users through organization_members. Admin and viewer currently share read-only access. Users can read their own memberships and associated organizations. Shared read-only references include markets, locations, competitors and vehicle_categories. The seed contains Danish reference names only.
+
+Each organization has data_sources and collection_runs. A rental_products record fixes country, both locations, category, timestamps, currency and contract terms. Its duration is elapsed time. Each price_observations row belongs to one product and one run through composite tenant keys. The primary key adds competitor and observed_at to organization and product. Triggers reject edits and deletes to terms and prices. Totals use numeric(12,2). All instants use timestamptz.
+
+Licensed observations remain organization-scoped. Future private fleet_capacity, booking_observations, revenue_observations and scenario_simulations must use the same tenant boundaries. Add profiles and organization_settings when account editing is built. Defer availability_observations until separate inventory feeds exist. Future market_events, weather_observations and data_quality_issues require provenance. Add model_runs, model_metrics, forecasts and forecast_evaluations before publishing predictions. Add alert_rules, alerts and ai_insights with organization-scoped access when those services exist.

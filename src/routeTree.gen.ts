@@ -10,33 +10,141 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AiAnalystRouteImport } from './routes/ai-analyst'
+import { Route as AlertsRouteImport } from './routes/alerts'
+import { Route as CompetitorsRouteImport } from './routes/competitors'
+import { Route as DataSourcesRouteImport } from './routes/data-sources'
+import { Route as ForecastingRouteImport } from './routes/forecasting'
+import { Route as MarketIntelligenceRouteImport } from './routes/market-intelligence'
+import { Route as ScenarioSimulatorRouteImport } from './routes/scenario-simulator'
+import { Route as SettingsRouteImport } from './routes/settings'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AiAnalystRoute = AiAnalystRouteImport.update({
+  id: '/ai-analyst',
+  path: '/ai-analyst',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AlertsRoute = AlertsRouteImport.update({
+  id: '/alerts',
+  path: '/alerts',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CompetitorsRoute = CompetitorsRouteImport.update({
+  id: '/competitors',
+  path: '/competitors',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DataSourcesRoute = DataSourcesRouteImport.update({
+  id: '/data-sources',
+  path: '/data-sources',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ForecastingRoute = ForecastingRouteImport.update({
+  id: '/forecasting',
+  path: '/forecasting',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MarketIntelligenceRoute = MarketIntelligenceRouteImport.update({
+  id: '/market-intelligence',
+  path: '/market-intelligence',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ScenarioSimulatorRoute = ScenarioSimulatorRouteImport.update({
+  id: '/scenario-simulator',
+  path: '/scenario-simulator',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/ai-analyst': typeof AiAnalystRoute
+  '/alerts': typeof AlertsRoute
+  '/competitors': typeof CompetitorsRoute
+  '/data-sources': typeof DataSourcesRoute
+  '/forecasting': typeof ForecastingRoute
+  '/market-intelligence': typeof MarketIntelligenceRoute
+  '/scenario-simulator': typeof ScenarioSimulatorRoute
+  '/settings': typeof SettingsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/ai-analyst': typeof AiAnalystRoute
+  '/alerts': typeof AlertsRoute
+  '/competitors': typeof CompetitorsRoute
+  '/data-sources': typeof DataSourcesRoute
+  '/forecasting': typeof ForecastingRoute
+  '/market-intelligence': typeof MarketIntelligenceRoute
+  '/scenario-simulator': typeof ScenarioSimulatorRoute
+  '/settings': typeof SettingsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/ai-analyst': typeof AiAnalystRoute
+  '/alerts': typeof AlertsRoute
+  '/competitors': typeof CompetitorsRoute
+  '/data-sources': typeof DataSourcesRoute
+  '/forecasting': typeof ForecastingRoute
+  '/market-intelligence': typeof MarketIntelligenceRoute
+  '/scenario-simulator': typeof ScenarioSimulatorRoute
+  '/settings': typeof SettingsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/ai-analyst'
+    | '/alerts'
+    | '/competitors'
+    | '/data-sources'
+    | '/forecasting'
+    | '/market-intelligence'
+    | '/scenario-simulator'
+    | '/settings'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/ai-analyst'
+    | '/alerts'
+    | '/competitors'
+    | '/data-sources'
+    | '/forecasting'
+    | '/market-intelligence'
+    | '/scenario-simulator'
+    | '/settings'
+  id:
+    | '__root__'
+    | '/'
+    | '/ai-analyst'
+    | '/alerts'
+    | '/competitors'
+    | '/data-sources'
+    | '/forecasting'
+    | '/market-intelligence'
+    | '/scenario-simulator'
+    | '/settings'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AiAnalystRoute: typeof AiAnalystRoute
+  AlertsRoute: typeof AlertsRoute
+  CompetitorsRoute: typeof CompetitorsRoute
+  DataSourcesRoute: typeof DataSourcesRoute
+  ForecastingRoute: typeof ForecastingRoute
+  MarketIntelligenceRoute: typeof MarketIntelligenceRoute
+  ScenarioSimulatorRoute: typeof ScenarioSimulatorRoute
+  SettingsRoute: typeof SettingsRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +156,75 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/ai-analyst': {
+      id: '/ai-analyst'
+      path: '/ai-analyst'
+      fullPath: '/ai-analyst'
+      preLoaderRoute: typeof AiAnalystRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/alerts': {
+      id: '/alerts'
+      path: '/alerts'
+      fullPath: '/alerts'
+      preLoaderRoute: typeof AlertsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/competitors': {
+      id: '/competitors'
+      path: '/competitors'
+      fullPath: '/competitors'
+      preLoaderRoute: typeof CompetitorsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/data-sources': {
+      id: '/data-sources'
+      path: '/data-sources'
+      fullPath: '/data-sources'
+      preLoaderRoute: typeof DataSourcesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/forecasting': {
+      id: '/forecasting'
+      path: '/forecasting'
+      fullPath: '/forecasting'
+      preLoaderRoute: typeof ForecastingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/market-intelligence': {
+      id: '/market-intelligence'
+      path: '/market-intelligence'
+      fullPath: '/market-intelligence'
+      preLoaderRoute: typeof MarketIntelligenceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/scenario-simulator': {
+      id: '/scenario-simulator'
+      path: '/scenario-simulator'
+      fullPath: '/scenario-simulator'
+      preLoaderRoute: typeof ScenarioSimulatorRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AiAnalystRoute: AiAnalystRoute,
+  AlertsRoute: AlertsRoute,
+  CompetitorsRoute: CompetitorsRoute,
+  DataSourcesRoute: DataSourcesRoute,
+  ForecastingRoute: ForecastingRoute,
+  MarketIntelligenceRoute: MarketIntelligenceRoute,
+  ScenarioSimulatorRoute: ScenarioSimulatorRoute,
+  SettingsRoute: SettingsRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

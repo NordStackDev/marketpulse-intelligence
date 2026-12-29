@@ -1,0 +1,3 @@
+# ADR 001 · Retain TanStack Start and add a Python modular monolith
+
+Accepted 2026-12-29. Existing file routes, navigation and visual components work with Vite. Keep them at the repository root. Add FastAPI under backend with Psycopg for explicit transactions, role changes and SQL. Use PostgreSQL for both development and deployment so database tests exercise real policies. Keep ingestion as an operator command until role-based upload is ready. This requires two local processes and avoids a queue or paid data provider. The deployed frontend requires Supabase Auth. Synthetic prices are test inputs only.
